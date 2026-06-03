@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Detroit Bluefin Ticker</title>
+
+<meta http-equiv="refresh" content="300">
+
+<style>
+  body {
+    margin: 0;
+    background: black;
+    color: white;
+    font-family: Arial, sans-serif;
+    font-size: 42px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .ticker {
+    display: flex;
+    gap: 80px;
+    padding-left: 100%;
+    animation: scroll 28s linear infinite;
+  }
+
+  @keyframes scroll {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-100%); }
+  }
+
+  .item {
+    flex-shrink: 0;
+  }
+</style>
+</head>
+
+<body>
+
+<div class="ticker" id="ticker">
+  <div class="item">Loading...</div>
+</div>
+
+<script>
+
+// -------- WEATHER (Detroit) --------
+async function getWeather() {
+  const url =
+    "https://api.open-meteo.com/v1/forecast?latitude=42.3314&longitude=-83.0458&current_weather=true";
+
+  const res = await fetch(url);
+  const data = await res.json();
+
+  const temp = data.current_weather.temperature;
+  const wind = data.current_weather.windspeed;
+
+  return `Detroit Weather: ${temp}°F Wind ${wind} mph`;
+}
+
+// -------- STOCKS (High / Low) --------
+async function getStocks() {
+  const spx = await fetch("https://stooq.com/q/l/?s=^spx&f=sd2t2ohlc&h&e=csv").then(r => r.text());
+  const dow = await fetch("https://stooq.com/q/l/?s=^dji&f=sd2t2ohlc&h&e=csv").then(r => r.text());
+  const nas = await fetch("https://stooq.com/q/l/?s=^ndq&f=sd2t2ohlc&h&e=csv").then(r => r.text());
+
+  function parse(csv) {
+    const row = csv.split("\n")[1].split(",");
+    return { high: row[3], low: row[4] };
+  }
+
+  const s = parse(spx);
+  const d = parse(dow);
+  const n = parse(nas);
+
+  return `SPX H:${s.high} L:${s.low} | DOW H:${d.high} L:${d.low} | NAS H:${n.high} L:${n.low}`;
+}
+
+// -------- SPORTS (ESPN RSS headlines) --------
+async function getSports() {
+  const rss = "https://www.espn.com/espn/rss/news";
+
+  const res = await fetch("https://api.allorigins.win/get?url=" + encodeURIComponent(rss));
+  const data = await res.json();
+
+  const xml = new DOMParser().parseFromString(data.contents, "text/xml");
+  const items = xml.querySelectorAll("item");
+
+  let headlines = [];
+
+  for (let i = 0; i < 3; i++) {
+    if (items[i]) {
+      headlines.push(items[i].querySelector("title").textContent);
+    }
+  }
+
+  return "Sports: " + headlines.join(" | ");
+}
+
+// -------- RUN TICKER --------
+async function run() {
+  try {
+    const [weather, stocks, sports] = await Promise.all([
+      getWeather(),
+      getStocks(),
+      getSports()
+    ]);
+
+    document.getElementById("ticker").innerHTML = `
+      <div class="item">${weather}</div>
+      <div class="item">${stocks}</div>
+      <div class="item">${sports}</div>
+    `;
+  } catch (e) {
+    document.getElementById("ticker").innerHTML =
+      "<div class='item'>Loading feed...</div>";
+  }
+}
+
+run();
+setInterval(run, 120000);
+
+</script>
+
+</body>
+</html>
